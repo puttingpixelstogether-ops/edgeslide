@@ -22,6 +22,14 @@ public enum SliderMode
     Relative = 1
 }
 
+/// <summary>Which part of the volume strip takes the double tap to mute.</summary>
+public enum TapArea
+{
+    Top = 0,
+    Middle = 1,
+    Bottom = 2
+}
+
 /// <summary>
 /// User-configurable settings, persisted to %APPDATA%\EdgeSlide\settings.json.
 /// </summary>
@@ -38,6 +46,9 @@ public sealed class Settings
     public SliderMode RightStripMode { get; set; } = SliderMode.Relative;
     public bool ShowOverlayBrightness { get; set; } = true; // show the on-screen slider for brightness
     public bool ShowOverlayVolume { get; set; } = true;     // show the on-screen slider for volume
+    public bool DoubleTapMute { get; set; } = false;       // double tap the volume strip to mute/unmute
+    public TapArea MuteTapArea { get; set; } = TapArea.Top; // where on the strip
+    public int MuteTapAreaPercent { get; set; } = 25;      // 10–100 % of the strip's height
     public int DebounceMs { get; set; } = 80;              // 50–300 ms confirmation hold
     public bool LaunchAtStartup { get; set; } = false;
     public bool Enabled { get; set; } = true;              // master on/off (tray toggle)
@@ -104,6 +115,7 @@ public sealed class Settings
     {
         StripWidthMm = Math.Clamp(StripWidthMm, 3.0, 15.0);
         DebounceMs = Math.Clamp(DebounceMs, 50, 300);
+        MuteTapAreaPercent = Math.Clamp(MuteTapAreaPercent, 10, 100);
         FallbackStripFractionOfRange = Math.Clamp(FallbackStripFractionOfRange, 0.02, 0.20);
     }
 
@@ -119,6 +131,9 @@ public sealed class Settings
             RightStripMode = RightStripMode,
             ShowOverlayBrightness = ShowOverlayBrightness,
             ShowOverlayVolume = ShowOverlayVolume,
+            DoubleTapMute = DoubleTapMute,
+            MuteTapArea = MuteTapArea,
+            MuteTapAreaPercent = MuteTapAreaPercent,
             DebounceMs = DebounceMs,
             LaunchAtStartup = LaunchAtStartup,
             Enabled = Enabled,

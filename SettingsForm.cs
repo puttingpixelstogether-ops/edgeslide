@@ -141,6 +141,9 @@ public sealed class SettingsForm : Form
             _working.InvertDirection = msg.Invert;
             _working.ShowOverlayBrightness = msg.ShowOsdBrightness;
             _working.ShowOverlayVolume = msg.ShowOsdVolume;
+            _working.DoubleTapMute = msg.DoubleTapMute;
+            _working.MuteTapArea = Enum.TryParse(msg.MuteTapArea, ignoreCase: true, out TapArea area) ? area : TapArea.Top;
+            _working.MuteTapAreaPercent = msg.MuteTapAreaPercent;
             _working.DebounceMs = msg.DebounceMs;
             _working.LaunchAtStartup = msg.LaunchAtStartup;
             _working.Clamp();
@@ -165,6 +168,9 @@ public sealed class SettingsForm : Form
             Invert = _working.InvertDirection,
             ShowOsdBrightness = _working.ShowOverlayBrightness,
             ShowOsdVolume = _working.ShowOverlayVolume,
+            DoubleTapMute = _working.DoubleTapMute,
+            MuteTapArea = _working.MuteTapArea.ToString(),
+            MuteTapAreaPercent = _working.MuteTapAreaPercent,
             DebounceMs = _working.DebounceMs,
             LaunchAtStartup = _working.LaunchAtStartup || StartupManager.IsEnabled()
         };
@@ -256,6 +262,9 @@ public sealed class SettingsForm : Form
         [JsonPropertyName("invert")] public bool Invert { get; set; }
         [JsonPropertyName("showOsdBrightness")] public bool ShowOsdBrightness { get; set; } = true;
         [JsonPropertyName("showOsdVolume")] public bool ShowOsdVolume { get; set; } = true;
+        [JsonPropertyName("doubleTapMute")] public bool DoubleTapMute { get; set; }
+        [JsonPropertyName("muteTapArea")] public string MuteTapArea { get; set; } = "";
+        [JsonPropertyName("muteTapAreaPercent")] public int MuteTapAreaPercent { get; set; } = 25;
         [JsonPropertyName("debounceMs")] public int DebounceMs { get; set; }
         [JsonPropertyName("launchAtStartup")] public bool LaunchAtStartup { get; set; }
     }

@@ -26,12 +26,15 @@ public readonly struct GestureUpdate
 /// <summary>
 /// Turns a stream of <see cref="TouchContact"/>s into validated slider gestures.
 /// Implements the entry-zone rule, vertical-direction check, debounce hold, and
-/// typing suppression described in the spec.
+/// typing suppression described in the spec. Also recognises a double tap on the
+/// volume strip when that option is on.
 /// </summary>
 public sealed class StripGestureDetector
 {
     private const int DirectionDecisionMs = 100; // window to judge primary direction
     private const int TypingSuppressMs = 800;    // suppress gestures this long after a keypress
+    private const int TapMaxMs = 200;            // a longer touch is a slide, not a tap
+    private const double TapMaxMoveMm = 2.0;     // so is one that moves further than this
 
     private readonly Func<Settings> _getSettings;
     private readonly Func<TouchpadGeometry?> _getGeometry;
@@ -44,8 +47,18 @@ public sealed class StripGestureDetector
     // Once 2+ fingers are seen, stay disabled until every finger lifts.
     private bool _multiFingerLockout;
 
+    // Previous tap, waiting for a second one. 0 = none.
+    private long _firstTapTicks;
+    private StripSide _firstTapSide;
+
     public event Action<GestureUpdate>? GestureUpdated;
     public event Action? GestureEnded;
+
+    /// <summary>A touch that may be a tap started, or a tap just ended.</summary>
+    public event Action? TapExpected;
+    /// <summary>The current touch is not (or no longer) a tap in the mute area.</summary>
+    public event Action? TapRuledOut;
+    public event Action<StripSide>? DoubleTapped;
 
     public StripGestureDetector(
         Func<Settings> getSettings,
@@ -95,8 +108,13 @@ public sealed class StripGestureDetector
         // Finger lifted: clear this contact's session unconditionally.
         if (!c.TipSwitch)
         {
-            if (_sessions.Remove(c.ContactId, out ContactSession? endedSession) && endedSession.Activated)
-                GestureEnded?.Invoke();
+            if (_sessions.Remove(c.ContactId, out ContactSession? endedSession))
+            {
+                if (endedSession.Activated)
+                    GestureEnded?.Invoke();
+                else if (endedSession.MaybeTap)
+                    OnTouchLifted(endedSession, Stopwatch.GetTimestamp());
+            }
             return;
         }
 
@@ -106,6 +124,10 @@ public sealed class StripGestureDetector
         {
             session = CreateSession(c, geo, settings, now);
             _sessions[c.ContactId] = session;
+            if (session.MaybeTap)
+                TapExpected?.Invoke();
+            else
+                RuleOutTap();
             return; // first sample only establishes the origin
         }
 
@@ -118,6 +140,7 @@ public sealed class StripGestureDetector
     /// <summary>End any in-progress gesture sessions (keeps finger-count tracking).</summary>
     private void EndAllSessions()
     {
+        RuleOutTap();
         bool hadActive = false;
         foreach (ContactSession s in _sessions.Values)
             hadActive |= s.Activated;
@@ -148,6 +171,13 @@ public sealed class StripGestureDetector
 
         bool eligible = (leftCandidate || rightCandidate) && action != StripAction.Disabled;
 
+        // Taps only count in the chosen part of the strip, so the rest of the edge keeps
+        // clicking normally.
+        bool inStrip = relX <= stripWidthLogical || relX >= geo.XRange - stripWidthLogical;
+        bool maybeTap = settings.DoubleTapMute && action == StripAction.Volume && eligible
+            && inStrip && InMuteTapArea(c, geo, settings)
+            && !_keyboard.TypedWithin(TypingSuppressMs);
+
         return new ContactSession
         {
             Eligible = eligible,
@@ -159,13 +189,77 @@ public sealed class StripGestureDetector
             InnerSinceTicks = 0,
             DirectionDecided = false,
             Activated = false,
+            MaybeTap = maybeTap,
             StripWidthLogical = stripWidthLogical
         };
+    }
+
+    private static bool InMuteTapArea(TouchContact c, TouchpadGeometry geo, Settings settings)
+    {
+        double y = (double)(c.Y - geo.YLogicalMin) / geo.YRange; // 0 at the top, 1 at the bottom
+        double size = settings.MuteTapAreaPercent / 100.0;
+        double start = settings.MuteTapArea switch
+        {
+            TapArea.Middle => (1.0 - size) / 2.0,
+            TapArea.Bottom => 1.0 - size,
+            _ => 0.0
+        };
+        return y >= start && y <= start + size;
+    }
+
+    /// <summary>A still touch in the mute area ended: count it as a tap if it was short.</summary>
+    private void OnTouchLifted(ContactSession s, long now)
+    {
+        if (ElapsedMs(s.StartTicks, now) > TapMaxMs)
+        {
+            RuleOutTap();
+            return;
+        }
+
+        TapExpected?.Invoke(); // Windows sends the click for this tap about now
+
+        // Same speed as a Windows double-click: from first touch to second touch.
+        bool isSecond = _firstTapTicks != 0
+            && _firstTapSide == s.Side
+            && ElapsedMs(_firstTapTicks, s.StartTicks) <= System.Windows.Forms.SystemInformation.DoubleClickTime;
+        if (isSecond)
+        {
+            _firstTapTicks = 0;
+            DoubleTapped?.Invoke(s.Side);
+        }
+        else
+        {
+            _firstTapTicks = s.StartTicks;
+            _firstTapSide = s.Side;
+        }
+    }
+
+    private void RuleOutTap()
+    {
+        _firstTapTicks = 0;
+        TapRuledOut?.Invoke();
     }
 
     private void UpdateSession(ContactSession s, TouchContact c, TouchpadGeometry geo, Settings settings, long now)
     {
         double elapsedMs = ElapsedMs(s.StartTicks, now);
+
+        // While this could still be a tap, don't slide: in Absolute mode the tap itself
+        // would make the volume jump.
+        if (s.MaybeTap)
+        {
+            double maxMove = geo.LogicalUnitsForMm(TapMaxMoveMm, settings.FallbackStripFractionOfRange);
+            if (elapsedMs <= TapMaxMs
+                && Math.Abs(c.X - s.StartX) <= maxMove
+                && Math.Abs(c.Y - s.StartY) <= maxMove)
+            {
+                if (s.InnerSinceTicks == 0)
+                    s.InnerSinceTicks = now; // the wait counts towards the confirmation hold
+                return;
+            }
+            s.MaybeTap = false;
+            RuleOutTap();
+        }
 
         // Direction gate: once enough time has passed AND the finger has actually
         // moved a meaningful amount, require the motion to be primarily vertical.
@@ -251,6 +345,7 @@ public sealed class StripGestureDetector
         public bool DirectionDecided;
         public bool Activated;
         public bool EmittedFirst;
+        public bool MaybeTap;
         public double StripWidthLogical;
     }
 }

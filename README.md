@@ -53,6 +53,7 @@ currently lives.
 - Shows Windows' own volume or brightness slider while you slide, the same one the keyboard
   keys open. Before Windows 11 22H2, or if that slider isn't available, EdgeSlide draws its
   own slim HUD instead.
+- Optional: double-tap part of the volume strip to mute or unmute.
 - Single-finger only: two-finger scrolling and other gestures pass straight through.
 - Avoids false positives: a gesture only starts if your finger **originated** in the
   edge zone, stayed in the inner strip for a short hold, moved mostly vertically, and
@@ -70,6 +71,10 @@ Left-click the tray icon (or right-click → **Settings**) to open the panel:
 - **Invert direction**—flip it so the top is 0% and the bottom 100%
 - **Confirmation hold**—50–300 ms, default 80 (how long your finger must stay in the
   strip before the slider engages)
+- **Double-tap to mute**—off by default. Tap twice on the volume strip to mute or unmute
+  - **Tap area**—Top / Middle / Bottom of the strip, default Top. Taps there no longer click,
+    so the double tap can't open what's under the cursor
+  - **Tap area size**—10–100% of the strip's height, default 25%
 - **Launch at Windows startup**
 
 Settings persist to `%APPDATA%\EdgeSlide\settings.json`, and a small rolling log is
@@ -104,7 +109,7 @@ No other system changes are made.
 | Settings UI | A dark HTML/CSS page hosted in a WebView2 control. |
 
 Source is organised one-concern-per-file: `TouchpadListener` / `ParsedDevice` (input),
-`StripGestureDetector` (validation/mapping), `BrightnessController`, `VolumeController`,
+`StripGestureDetector` (validation/mapping), `TapClickBlocker`, `BrightnessController`, `VolumeController`,
 `NativeFlyout`, `OverlayForm`, `SettingsForm`, `TrayApp`, `Settings`, `NativeMethods`.
 
 ---

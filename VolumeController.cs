@@ -130,6 +130,35 @@ public sealed class VolumeController : IDisposable
     }
 
     /// <summary>
+    /// Mute or unmute the current default output. Returns the new mute state, or null if
+    /// it couldn't be changed.
+    /// </summary>
+    public bool? ToggleMute()
+    {
+        bool? muted = null;
+        OnBackgroundThread(() =>
+        {
+            lock (_gate)
+            {
+                try
+                {
+                    ResolveDevice();
+                    if (_device == null) return;
+                    bool target = !_device.AudioEndpointVolume.Mute;
+                    _device.AudioEndpointVolume.Mute = target;
+                    muted = target;
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn($"Could not toggle mute: {ex.Message}");
+                    _device = null;
+                }
+            }
+        });
+        return muted;
+    }
+
+    /// <summary>
     /// Re-acquire the current default playback device. Called at the start of a volume
     /// slide so switching output (e.g. connecting Bluetooth) is picked up, without relying
     /// on system change-notifications.

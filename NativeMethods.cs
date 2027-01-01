@@ -45,6 +45,10 @@ internal static class NativeMethods
     public const int WM_INPUT = 0x00FF;
     public const int WM_KEYDOWN = 0x0100;
     public const int WM_SYSKEYDOWN = 0x0104;
+    public const int WM_LBUTTONDOWN = 0x0201;
+    public const int WM_LBUTTONUP = 0x0202;
+    public const int WM_RBUTTONDOWN = 0x0204;
+    public const int WM_RBUTTONUP = 0x0205;
 
     // HIDP status codes
     public const int HIDP_STATUS_SUCCESS = 0x00110000;
@@ -305,15 +309,21 @@ internal static class NativeMethods
         IntPtr preparsedData);
 
     // ---------------------------------------------------------------------
-    // Low-level keyboard hook (for typing-suppression)
+    // Low-level hooks: keyboard (typing-suppression) and mouse (strip-tap clicks)
     // ---------------------------------------------------------------------
     public const int WH_KEYBOARD_LL = 13;
+    public const int WH_MOUSE_LL = 14;
 
     public delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
+    public delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
 
     [DllImport("user32.dll", SetLastError = true)]
     public static extern IntPtr SetWindowsHookEx(
         int idHook, LowLevelKeyboardProc lpfn, IntPtr hMod, uint dwThreadId);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern IntPtr SetWindowsHookEx(
+        int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -19,6 +19,7 @@ public sealed class TrayApp : ApplicationContext
     private readonly KeyboardActivityMonitor _keyboard;
     private readonly TouchpadListener _listener;
     private readonly StripGestureDetector _detector;
+    private readonly TapClickBlocker _tapClicks;
     private readonly BrightnessController _brightness;
     private readonly VolumeController _volume;
     private readonly NativeFlyout _flyout;  // Windows' own slider
@@ -57,6 +58,12 @@ public sealed class TrayApp : ApplicationContext
         _listener.TouchpadDetected += () => Logger.Info("Touchpad detected and geometry resolved.");
         _detector.GestureUpdated += OnGestureUpdated;
         _detector.GestureEnded += _overlay.HideNow; // hide the HUD immediately on finger lift
+
+        // Double tap to mute. Only raised while that option is on.
+        _tapClicks = new TapClickBlocker();
+        _detector.TapExpected += _tapClicks.Arm;
+        _detector.TapRuledOut += _tapClicks.Disarm;
+        _detector.DoubleTapped += OnDoubleTapped;
 
         // Tray icon + menu.
         _enabledItem = new ToolStripMenuItem("Enabled", null, OnToggleEnabled) { Checked = _settings.Enabled, CheckOnClick = false };
@@ -148,6 +155,19 @@ public sealed class TrayApp : ApplicationContext
                 Task.Run(ApplyLoop);
             }
         }
+    }
+
+    private async void OnDoubleTapped(StripSide side)
+    {
+        bool showOverlay = _settings.ShowOverlayVolume;
+        bool native = showOverlay && _flyout.Show(StripAction.Volume, sessionStart: true);
+
+        bool? muted = await Task.Run(_volume.ToggleMute);
+        if (muted == null) return;
+        Logger.Info($"Double tap on {side} strip: {(muted.Value ? "muted" : "unmuted")}.");
+
+        if (showOverlay && !native)
+            _overlay.ShowValue(side, StripAction.Volume, muted.Value ? 0.0 : _volume.GetScalar());
     }
 
     /// <summary>
@@ -336,6 +356,7 @@ public sealed class TrayApp : ApplicationContext
             _settingsForm?.Dispose();
             _overlay.Dispose();
             _listener.Dispose();
+            _tapClicks.Dispose();
             _keyboard.Dispose();
             _brightness.Dispose();
             _volume.Dispose();

@@ -6,6 +6,12 @@ All notable changes to EdgeSlide are documented here. This project follows
 
 ## [Unreleased]
 
+### Added
+- "Double-tap to mute" option (off by default): tap twice on the volume strip to mute or
+  unmute. Choose which part of the strip takes the taps (top, middle or bottom) and how much
+  of its height. Taps in that area no longer click, and a slide there starts once the finger
+  moves or stays down for 200 ms.
+
 ### Changed
 - Sliding now opens Windows' own volume or brightness slider instead of a separate EdgeSlide
   one, so what you see is always the real system level. EdgeSlide's own overlay is only used
