@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using NAudio.CoreAudioApi;
 
 namespace EdgeSlide;
@@ -10,6 +12,8 @@ namespace EdgeSlide;
 /// is picked up on our own thread. We deliberately do NOT use IMMNotificationClient:
 /// its callbacks arrive on the audio system's thread, and touching COM/audio objects
 /// from there can deadlock the whole app.
+/// A device object made on the UI thread (STA) can't be used from the background thread that
+/// applies the volume, so every CoreAudio call here runs on a background (MTA) thread.
 /// </summary>
 public sealed class VolumeController : IDisposable
 {
@@ -21,7 +25,7 @@ public sealed class VolumeController : IDisposable
 
     public bool Available => _available;
 
-    public VolumeController()
+    public VolumeController() => OnBackgroundThread(() =>
     {
         try
         {
@@ -36,6 +40,15 @@ public sealed class VolumeController : IDisposable
             _available = false;
             Logger.Warn($"Volume init failed; volume control disabled: {ex.Message}");
         }
+    });
+
+    /// <summary>Run <paramref name="action"/> on an MTA thread and wait for it.</summary>
+    private static void OnBackgroundThread(Action action)
+    {
+        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.MTA)
+            action();
+        else
+            Task.Run(action).GetAwaiter().GetResult();
     }
 
     private void ResolveDevice()
@@ -58,6 +71,13 @@ public sealed class VolumeController : IDisposable
     /// </summary>
     public double GetScalar()
     {
+        double value = -1.0;
+        OnBackgroundThread(() => value = ReadScalar());
+        return value;
+    }
+
+    private double ReadScalar()
+    {
         if (!_available) return -1.0;
         lock (_gate)
         {
@@ -77,7 +97,9 @@ public sealed class VolumeController : IDisposable
     }
 
     /// <summary>Set master volume from a 0.0–1.0 value.</summary>
-    public void SetScalar(double value)
+    public void SetScalar(double value) => OnBackgroundThread(() => WriteScalar(value));
+
+    private void WriteScalar(double value)
     {
         if (!_available) return;
         // Quantise to whole percent and skip if unchanged: a slide parks many samples on
@@ -108,11 +130,40 @@ public sealed class VolumeController : IDisposable
     }
 
     /// <summary>
+    /// Mute or unmute the current default output. Returns the new mute state, or null if
+    /// it couldn't be changed.
+    /// </summary>
+    public bool? ToggleMute()
+    {
+        bool? muted = null;
+        OnBackgroundThread(() =>
+        {
+            lock (_gate)
+            {
+                try
+                {
+                    ResolveDevice();
+                    if (_device == null) return;
+                    bool target = !_device.AudioEndpointVolume.Mute;
+                    _device.AudioEndpointVolume.Mute = target;
+                    muted = target;
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn($"Could not toggle mute: {ex.Message}");
+                    _device = null;
+                }
+            }
+        });
+        return muted;
+    }
+
+    /// <summary>
     /// Re-acquire the current default playback device. Called at the start of a volume
     /// slide so switching output (e.g. connecting Bluetooth) is picked up, without relying
     /// on system change-notifications.
     /// </summary>
-    public void RefreshDefaultDevice()
+    public void RefreshDefaultDevice() => OnBackgroundThread(() =>
     {
         lock (_gate)
         {
@@ -127,9 +178,9 @@ public sealed class VolumeController : IDisposable
                 Logger.Warn($"Volume device refresh failed: {ex.Message}");
             }
         }
-    }
+    });
 
-    public void Dispose()
+    public void Dispose() => OnBackgroundThread(() =>
     {
         lock (_gate)
         {
@@ -138,5 +189,5 @@ public sealed class VolumeController : IDisposable
             _enumerator?.Dispose();
             _enumerator = null;
         }
-    }
+    });
 }
