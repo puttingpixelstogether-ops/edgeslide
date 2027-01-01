@@ -7,7 +7,8 @@ using static EdgeSlide.NativeMethods;
 namespace EdgeSlide;
 
 /// <summary>
-/// Slim chromeless HUD shown during an active gesture. Top-most, never activates,
+/// Slim chromeless HUD shown during a gesture when Windows' own slider can't be used
+/// (see <see cref="NativeFlyout"/>). Top-most, never activates,
 /// hidden from Alt+Tab and the taskbar. Auto-hides after a short idle period.
 /// </summary>
 public sealed class OverlayForm : Form

@@ -7,7 +7,7 @@ namespace EdgeSlide;
 
 /// <summary>
 /// Owns the tray icon and the whole runtime graph. No main window: the only
-/// persistent UI is the tray icon (plus the transient HUD during gestures).
+/// persistent UI is the tray icon (plus the on-screen slider during gestures).
 /// </summary>
 public sealed class TrayApp : ApplicationContext
 {
@@ -21,7 +21,8 @@ public sealed class TrayApp : ApplicationContext
     private readonly StripGestureDetector _detector;
     private readonly BrightnessController _brightness;
     private readonly VolumeController _volume;
-    private readonly OverlayForm _overlay;
+    private readonly NativeFlyout _flyout;  // Windows' own slider
+    private readonly OverlayForm _overlay;  // our HUD, used when the Windows slider can't be
 
     private SettingsForm? _settingsForm;
     private bool _disposed;
@@ -46,6 +47,7 @@ public sealed class TrayApp : ApplicationContext
 
         _brightness = new BrightnessController();
         _volume = new VolumeController();
+        _flyout = new NativeFlyout();
         _overlay = new OverlayForm();
 
         _listener = new TouchpadListener();
@@ -110,8 +112,8 @@ public sealed class TrayApp : ApplicationContext
 
         double value = ComputeAppliedValue(u);
 
-        // HUD (marshals to UI thread itself). Skipped per-control if the user turned that
-        // overlay off, e.g. because their system already shows its own volume indicator.
+        // Show the Windows slider, which follows the level we apply below; fall back to our
+        // own HUD if it isn't usable. Skipped per-control if the user turned it off.
         bool showOverlay = u.Action switch
         {
             StripAction.Brightness => _settings.ShowOverlayBrightness,
@@ -119,7 +121,12 @@ public sealed class TrayApp : ApplicationContext
             _ => true
         };
         if (showOverlay)
-            _overlay.ShowValue(u.Side, u.Action, value);
+        {
+            if (_flyout.Show(u.Action, u.SessionStart))
+                _overlay.HideNow();
+            else
+                _overlay.ShowValue(u.Side, u.Action, value);
+        }
 
         // Apply value off the UI thread.
         lock (_applyGate)
