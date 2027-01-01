@@ -36,8 +36,8 @@ public sealed class Settings
     public bool InvertDirection { get; set; } = false;     // false: top=100%, bottom=0%
     public SliderMode LeftStripMode { get; set; } = SliderMode.Relative;   // per-strip mapping
     public SliderMode RightStripMode { get; set; } = SliderMode.Relative;
-    public bool ShowOverlayBrightness { get; set; } = true; // draw EdgeSlide's HUD for brightness
-    public bool ShowOverlayVolume { get; set; } = true;     // draw EdgeSlide's HUD for volume
+    public bool ShowOverlayBrightness { get; set; } = true; // show the on-screen slider for brightness
+    public bool ShowOverlayVolume { get; set; } = true;     // show the on-screen slider for volume
     public int DebounceMs { get; set; } = 80;              // 50–300 ms confirmation hold
     public bool LaunchAtStartup { get; set; } = false;
     public bool Enabled { get; set; } = true;              // master on/off (tray toggle)

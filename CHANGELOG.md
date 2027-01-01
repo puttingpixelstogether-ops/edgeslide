@@ -4,6 +4,17 @@ All notable changes to EdgeSlide are documented here. This project follows
 [Semantic Versioning](https://semver.org) and the spirit of
 [Keep a Changelog](https://keepachangelog.com).
 
+## [Unreleased]
+
+### Changed
+- Sliding now opens Windows' own volume or brightness slider instead of a separate EdgeSlide
+  one, so what you see is always the real system level. EdgeSlide's own overlay is only used
+  before Windows 11 22H2, or if the Windows slider can't be opened.
+
+### Fixed
+- In Absolute mode, the first volume change of each slide failed ("Specified cast is not
+  valid" in the log), so a short swipe could do nothing.
+
 ## [0.2.1] - 2026-06-25
 
 ### Fixed
